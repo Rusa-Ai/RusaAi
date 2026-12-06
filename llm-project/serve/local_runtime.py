@@ -90,12 +90,24 @@ class RuntimeHealth:
     available_models: tuple[str, ...]
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject redirects so a loopback endpoint cannot escape the network policy."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_no_redirect(request: urllib.request.Request, *, timeout: float):
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
+
 class LocalOpenAICompatibleRuntime:
     """Small standard-library client with a strict loopback-only network policy."""
 
-    def __init__(self, config: RuntimeConfig, opener: Any = urllib.request.urlopen):
+    def __init__(self, config: RuntimeConfig, opener: Any | None = None):
         self.config = config
-        self._opener = opener
+        self._opener = opener if opener is not None else _open_no_redirect
         self._base_url = config.base_url.rstrip("/")
 
     def _request(self, path: str, payload: Mapping[str, Any] | None = None) -> dict[str, Any]:

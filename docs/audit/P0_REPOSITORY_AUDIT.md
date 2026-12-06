@@ -115,8 +115,8 @@ The default blueprint contains large architectural values, including a one-milli
 - [ ] Reconcile all PR branches against a single integration plan.
 
 ### Gate P1 — Security hardening
-- [ ] Disable or strictly validate HTTP redirects in local inference and A2A sender.
-- [ ] Add redirect/SSRF regression tests.
+- [x] Disable HTTP redirects in local inference and A2A sender on isolated branches (PR #22 and PR #23).
+- [x] Add redirect regression tests; both CI workflows passed on their PR head commits.
 - [ ] Audit A2A timestamp skew, HMAC key handling, duplicate delivery, and error leakage.
 - [ ] Verify queue file permissions, backup/recovery, and multi-process behavior on target hardware.
 
@@ -141,8 +141,16 @@ The default blueprint contains large architectural values, including a one-milli
 - No live model endpoint, GPU, local MCP host, Copilot account, or production environment was accessed.
 - Findings are limited to inspected files and diffs; this is not a complete penetration test or formal security certification.
 
-## 8. Checkpoint
+## 8. P0-A remediation evidence
 
-- **Completed:** P0 repository inventory, PR dependency map, selected source inspection, CI metadata verification, and initial security/integration findings.
-- **Strategy:** keep all work on isolated feature branches and draft PRs; integrate in dependency order; no merge to `main`, deployment, training, or production configuration changes.
-- **Next action:** implement P0-A redirect hardening and regression tests on a dedicated branch, then rerun CI. Do not enable autonomous repository execution as part of this change.
+- PR #22: [runtime redirect hardening](https://github.com/Rusa-Ai/RusaAi/pull/22), head `bb41e03ab1621e0765d8d591f5bdb24d2e5d7647`.
+- Runtime CI run [47700956316](https://github.com/Rusa-Ai/RusaAi/actions/runs/47700956316): completed successfully; compile and local runtime unit-test steps passed.
+- PR #23: [A2A sender redirect hardening](https://github.com/Rusa-Ai/RusaAi/pull/23), head `77e47be452a22ad8a930919568b859fa54e42f57`.
+- Worker/A2A CI run [47700959635](https://github.com/Rusa-Ai/RusaAi/actions/runs/47700959635): completed successfully; compile, durable queue, worker, and A2A ingress/sender test steps passed.
+- Both PRs remain draft and unmerged; the changes are isolated on top of PR #17 and PR #20 respectively.
+
+## 9. Checkpoint
+
+- **Completed:** P0 repository inventory, PR dependency map, selected source inspection, CI metadata verification, audit report, and P0-A redirect hardening with passing CI on two isolated branches.
+- **Strategy:** keep work on isolated feature branches and draft PRs; integrate in dependency order; no merge to `main`, deployment, training, or production configuration changes.
+- **Next action:** reconcile the #11/#12 A2A callback branch history, then define a canonical A2A task/result contract before integration. Keep autonomous code execution disabled until a sandbox and independent verifier exist.

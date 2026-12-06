@@ -1,0 +1,148 @@
+# P0 Repository Audit — RUSA-AI
+
+**Audit date:** 2026-12-07  
+**Repository:** `Rusa-Ai/RusaAi`  
+**Scope:** Read-only inspection of `main`, open PR metadata and diffs, selected source files, and recorded GitHub Actions runs. No repository runtime was executed from this audit session.
+
+## 1. Executive result
+
+**Disposition: HOLD implementation integration; proceed with controlled hardening on isolated branches.**
+
+The repository contains several useful, separately developed building blocks, but the default branch is not yet a runnable RUSA-AI platform. The local inference, durable queue, worker, and A2A queue bridge exist in open, stacked pull requests rather than in `main`. The PRs describe a coherent local-first direction, but their dependency chain and security boundaries must be reconciled before integration.
+
+## 2. Default-branch baseline
+
+Observed on `main`:
+
+- Root README is only `# RusaAi`.
+- Top-level entries include `.github/`, `.vscode/`, `docs/`, `llm-project/`, and `schemas/`.
+- The model blueprint is declarative only. Its default project status is `PLANNED`; it does not implement training or inference.
+- The blueprint defaults include a one-million-token context window and large MoE dimensions. These are configuration claims, not measured capabilities or evidence of a trained model.
+- No production runtime or end-to-end platform is established by the inspected default-branch source.
+
+## 3. Open PR dependency map
+
+| PR | Scope | Base | Audit observation |
+|---|---|---|---|
+| #11 | A2A callback + Copilot adapter | `main` | Broad diff includes callback and adapter code. |
+| #12 | A2A callback inbox | `feature/a2a-copilot-adapter-v1` | Same head SHA as #11; appears to be the callback-only stacked diff. Avoid merging both against incompatible bases. |
+| #13 | Precision Engine setup docs + MCP config | `main` | Runtime source is described as a separate ZIP, not embedded in this PR. |
+| #14 | Local autonomous platform baseline | `main` | Initial config/contracts/CI baseline; overlaps conceptually with newer architecture docs. |
+| #15 | GitHub connector operating contract | `main` | Documentation only. |
+| #16 | Model blueprint validation | `main` | Useful schema validation; no training, weights, tokenizer, or inference implementation. |
+| #17 | Local inference client | `main` | Standalone loopback-only OpenAI-compatible client. |
+| #18 | SQLite durable queue | `main` | Durable local task-state and lease foundation. |
+| #19 | Local model worker | PR #18 branch | Stacked on queue; expects PR #17 runtime when retargeted/integrated. |
+| #20 | Signed A2A-to-queue bridge | PR #19 branch | Stacked on worker; planning-only, no arbitrary execution. |
+| #21 | V2 architecture and engineering gates | `main` | Draft documentation PR; not merged. |
+
+### Recommended integration order
+
+1. Reconcile #11/#12 branch/base intent; select one canonical callback integration path.
+2. Merge/rebase #17 and #18 independently after review and CI confirmation.
+3. Retarget #19 onto the integrated base containing #17 and #18; rerun full CI.
+4. Retarget #20 onto the integrated base containing #17–#19; rerun full CI.
+5. Integrate callback delivery only after defining a single canonical A2A envelope and task/result lifecycle.
+6. Treat #13's external ZIP as an unverified external artifact until it is reproducibly included, hashed, licensed, and tested from repository source.
+
+Do not merge all open PRs in creation order. Their base branches encode dependencies and overlapping changes.
+
+## 4. CI evidence observed
+
+GitHub Actions run metadata was fetched and showed the following runs completed successfully:
+
+| PR | Run | Result | Tested head |
+|---|---:|---|---|
+| #17 | 42148447884 | success | `78d74f20b79927b77d56e23418bd7c8d582ff5c7` |
+| #18 | 42151105515 | success | `c6b8e379fb1e29384408d68501773b517f3641e1` |
+| #19 | 42152523290 | success | `9b25049abec57d268a521a09826b6eed3cb372de` |
+| #20 | 42152260798 | success | `a933d68a6a4dca71489c087043788ef2d458dbea` |
+
+These are branch-specific CI results, not proof of live model inference, target-machine reliability, or a production deployment. PR #21 had no status entries in the status endpoint at audit time. This audit did not independently rerun these workflows.
+
+## 5. High-priority findings
+
+### P0-A — Redirects can escape the loopback trust boundary
+
+**Severity: High; integration blocker.**
+
+The local inference client validates that its configured initial URL is loopback, but its default `urllib.request.urlopen` path uses the standard redirect handling. The A2A sender similarly validates the initial endpoint and then calls `urlopen`. Neither inspected call site explicitly disables redirects or revalidates every redirect target.
+
+A loopback endpoint that returns a redirect may therefore cause a request to be followed to a non-loopback destination. Depending on redirect status and client behavior, request content may be disclosed or the trust boundary bypassed.
+
+**Required remediation:** use a no-redirect opener or a redirect handler that rejects all redirects; if redirects are ever supported, validate scheme, host, resolved address, port, and destination policy on every hop. Add regression tests for 301, 302, 307, and 308 responses pointing to LAN and public destinations. Apply the same policy to both inference and A2A sender clients.
+
+### P0-B — A2A callback implementations are fragmented
+
+**Severity: High; integration blocker.**
+
+#11/#12 introduce an authenticated callback inbox under `integrations/a2a_callback/`. #20 introduces a separate signed task-ingress protocol under `llm-project/orchestrator/`. They have different code locations and responsibilities. The repository needs one versioned contract for task creation, task status, result delivery, idempotency, authentication, expiry, and error semantics.
+
+**Required remediation:** define a canonical envelope and lifecycle contract first; implement adapters around it rather than merging independent protocol implementations without reconciliation.
+
+### P0-C — PR #11 and #12 need explicit branch disposition
+
+**Severity: Medium; merge-order blocker.**
+
+Both PRs point to the same head commit SHA (`b1b6a7b052ae0c22f33755ec9c1d98348fb5cf2a`), while #11 targets `main` and #12 targets `feature/a2a-copilot-adapter-v1`. Their file lists overlap on callback receiver, sender, schema, tests, and workflow. Merging both without understanding the intended stacked history risks duplicate/conflicting integration.
+
+**Required remediation:** identify whether #11 is the combined adapter+callback PR and #12 is the callback-only child diff; retain one deliberate merge path and close/supersede the redundant review path only after maintainer confirmation.
+
+### P0-D — Runtime, queue, and worker are not yet a verified integrated system
+
+**Severity: High; release blocker.**
+
+#17, #18, #19, and #20 have separate successful CI runs on different commits/branches. The PR descriptions explicitly leave live model inference, target-machine process supervision, and external A2A handshake unverified. The worker and bridge are intentionally restricted to registered planning/model handlers; they do not provide safe autonomous code execution.
+
+**Required remediation:** after dependency-ordered integration, run a single combined CI suite, then perform local acceptance tests with a real installed model server, process restart, queue recovery, lease expiry, duplicate delivery, and authenticated task/result round trip.
+
+### P0-E — Model blueprint values must remain aspirational until measured
+
+**Severity: Medium; model-readiness blocker.**
+
+The default blueprint contains large architectural values, including a one-million-token context setting, but the inspected source does not establish weights, tokenizer, training corpus, training pipeline, inference backend, or benchmark evidence. PR #16 improves structural validation but does not validate hardware feasibility or model quality.
+
+**Required remediation:** keep status as `PLANNED`; separate desired architecture from implemented configuration; require reproducible parameter-count, memory, throughput, quality, and safety measurements before making capability claims.
+
+## 6. Implementation gates
+
+### Gate P0 — Repository and dependency integrity
+- [x] Inventory default-branch top-level structure and inspect key model blueprint.
+- [x] Inventory open PRs #11–#21 and their base/head relationships.
+- [x] Inspect file-level diffs for #11–#20.
+- [x] Verify recorded CI run metadata for #17–#20.
+- [ ] Resolve #11/#12 canonical merge path.
+- [ ] Reconcile all PR branches against a single integration plan.
+
+### Gate P1 — Security hardening
+- [ ] Disable or strictly validate HTTP redirects in local inference and A2A sender.
+- [ ] Add redirect/SSRF regression tests.
+- [ ] Audit A2A timestamp skew, HMAC key handling, duplicate delivery, and error leakage.
+- [ ] Verify queue file permissions, backup/recovery, and multi-process behavior on target hardware.
+
+### Gate P2 — Integrated runtime acceptance
+- [ ] Integrate #17–#20 in dependency order.
+- [ ] Run combined unit/contract/security tests on the final integration branch.
+- [ ] Run local model health and real inference smoke test.
+- [ ] Test worker restart, heartbeat loss, lease reclaim, cancellation, and result persistence.
+- [ ] Test signed A2A ingress through persisted planning result and authenticated result retrieval.
+
+### Gate P3 — Autonomous engineering boundary
+- [ ] Add sandboxed executor with filesystem/process/network policy.
+- [ ] Add independent diff verifier and test runner.
+- [ ] Keep merge, deploy, release, secret, permission, and destructive operations behind explicit human approval.
+- [ ] Do not enable general shell execution from A2A payloads.
+
+## 7. Audit limitations
+
+- Source was inspected through GitHub file and PR APIs; no local repository checkout was available in this audit.
+- No Python unit tests were executed by this audit session.
+- CI conclusions are based on GitHub Actions run metadata and the PRs' declared test scopes, not an independent rerun.
+- No live model endpoint, GPU, local MCP host, Copilot account, or production environment was accessed.
+- Findings are limited to inspected files and diffs; this is not a complete penetration test or formal security certification.
+
+## 8. Checkpoint
+
+- **Completed:** P0 repository inventory, PR dependency map, selected source inspection, CI metadata verification, and initial security/integration findings.
+- **Strategy:** keep all work on isolated feature branches and draft PRs; integrate in dependency order; no merge to `main`, deployment, training, or production configuration changes.
+- **Next action:** implement P0-A redirect hardening and regression tests on a dedicated branch, then rerun CI. Do not enable autonomous repository execution as part of this change.

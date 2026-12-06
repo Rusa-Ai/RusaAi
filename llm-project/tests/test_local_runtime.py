@@ -1,7 +1,9 @@
 import json
 import sys
+import threading
 import urllib.error
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
@@ -153,6 +155,45 @@ class LocalRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(LocalRuntimeError, "missing choices"):
             runtime.complete([{"role": "user", "content": "Hello"}])
 
+
+
+    def test_default_opener_rejects_redirects(self):
+        class RedirectHandler(BaseHTTPRequestHandler):
+            target_hits = 0
+
+            def do_GET(self):
+                if self.path == "/redirect-target":
+                    type(self).target_hits += 1
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'{"data": []}')
+                    return
+                self.send_response(302)
+                self.send_header(
+                    "Location",
+                    f"http://127.0.0.1:{self.server.server_port}/redirect-target",
+                )
+                self.end_headers()
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            config = RuntimeConfig(
+                base_url=f"http://127.0.0.1:{server.server_port}/v1",
+                timeout_seconds=2,
+            )
+            runtime = LocalOpenAICompatibleRuntime(config)
+            with self.assertRaisesRegex(LocalRuntimeError, "HTTP 302"):
+                runtime.list_models()
+            self.assertEqual(RedirectHandler.target_hits, 0)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
 if __name__ == "__main__":
     unittest.main()

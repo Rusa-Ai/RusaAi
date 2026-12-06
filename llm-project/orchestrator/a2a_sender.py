@@ -22,6 +22,18 @@ if str(_HERE) not in sys.path:
 from a2a_ingress import _canonical_payload, validate_loopback_host, validate_task_envelope
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject redirects so signed task bodies stay on the validated loopback endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_no_redirect(request: urllib.request.Request, *, timeout_seconds: float):
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    return opener.open(request, timeout=timeout_seconds)
+
+
 class A2ASenderError(RuntimeError):
     """Raised when the local A2A task cannot be sent or accepted."""
 
@@ -70,7 +82,7 @@ def send_task(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+        with _open_no_redirect(request, timeout_seconds=timeout_seconds) as response:
             raw_response = response.read(65_537)
             if len(raw_response) > 65_536:
                 raise A2ASenderError("A2A ingress response exceeded the 64 KiB limit")

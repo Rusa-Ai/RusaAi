@@ -9,7 +9,7 @@ import unittest
 import urllib.error
 import urllib.request
 import uuid
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "orchestrator"))
 
 from local_queue import SQLiteTaskQueue
 from worker import A2APlanningHandler, LocalWorker
-from a2a_sender import send_task
+from a2a_sender import A2ASenderError, send_task
 from a2a_ingress import (
     A2AValidationError,
     make_handler,
@@ -270,6 +270,45 @@ class A2AHttpIngressTests(unittest.TestCase):
             urllib.request.urlopen(request, timeout=5)
         self.assertEqual(error.exception.code, 415)
 
+
+
+    def test_sender_rejects_all_http_redirect_statuses(self):
+        class RedirectHandler(BaseHTTPRequestHandler):
+            target_hits = 0
+            redirect_status = 307
+
+            def do_POST(self):
+                self.send_response(type(self).redirect_status)
+                self.send_header(
+                    "Location",
+                    f"http://127.0.0.1:{self.server.server_port}/redirect-target",
+                )
+                self.end_headers()
+
+            def do_GET(self):
+                type(self).target_hits += 1
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{}')
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = f"http://127.0.0.1:{server.server_port}"
+            for status in (301, 302, 307, 308):
+                with self.subTest(status=status):
+                    RedirectHandler.redirect_status = status
+                    with self.assertRaisesRegex(A2ASenderError, f"HTTP {status}"):
+                        send_task(endpoint, sample_envelope(), self.SECRET)
+            self.assertEqual(RedirectHandler.target_hits, 0)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
 if __name__ == "__main__":
     unittest.main()

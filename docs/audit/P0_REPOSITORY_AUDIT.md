@@ -66,19 +66,19 @@ These are branch-specific CI results, not proof of live model inference, target-
 
 **Severity: High; integration blocker.**
 
-The local inference client validates that its configured initial URL is loopback, but its default `urllib.request.urlopen` path uses the standard redirect handling. The A2A sender similarly validates the initial endpoint and then calls `urlopen`. Neither inspected call site explicitly disables redirects or revalidates every redirect target.
+The local inference client validates that its configured initial URL is loopback, but its original default `urllib.request.urlopen` path used standard redirect handling. The queue A2A sender similarly validated the initial endpoint before calling `urlopen`. The callback sender in #11/#12 was weaker: it accepted arbitrary endpoint URLs and also used `urlopen` without a redirect restriction.
 
 A loopback endpoint that returns a redirect may therefore cause a request to be followed to a non-loopback destination. Depending on redirect status and client behavior, request content may be disclosed or the trust boundary bypassed.
 
-**Required remediation:** use a no-redirect opener or a redirect handler that rejects all redirects; if redirects are ever supported, validate scheme, host, resolved address, port, and destination policy on every hop. Add regression tests for 301, 302, 307, and 308 responses pointing to LAN and public destinations. Apply the same policy to both inference and A2A sender clients.
+**Remediation implemented on isolated draft branches:** #22 blocks redirects in local inference; #23 blocks redirects in the queue A2A sender; #24 additionally restricts the callback sender to plain HTTP loopback base URLs and blocks redirects. Regression tests cover redirect responses (302 for inference; 301/302/307/308 for both A2A senders) and verify the redirect target is not requested. All three corresponding GitHub Actions workflows passed. The PRs remain draft and unmerged; independent review and dependency-aware integration are still required.
 
-### P0-B — A2A callback implementations are fragmented
+### P0-B — A2A callback implementations and schemas are fragmented
 
 **Severity: High; integration blocker.**
 
-#11/#12 introduce an authenticated callback inbox under `integrations/a2a_callback/`. #20 introduces a separate signed task-ingress protocol under `llm-project/orchestrator/`. They have different code locations and responsibilities. The repository needs one versioned contract for task creation, task status, result delivery, idempotency, authentication, expiry, and error semantics.
+#11/#12 introduce an authenticated callback inbox under `integrations/a2a_callback/`. #20 introduces a separate signed task-ingress protocol under `llm-project/orchestrator/`. The task schema in `schemas/a2a/task-envelope.schema.json` lists several lifecycle event types, while the #20 ingress validator accepts only `task.create`. The callback schema defines `task.accepted`, `task.progress`, `task.completed`, and `task.failed`. The callback schema also allows general string IDs while the task ingress requires UUIDs. Finally, callback schema types `result` as an object and `evidence` as an array, but the callback runtime validator accepts either an object or array for either field. These differences may be intentional across directions, but no single canonical lifecycle contract currently explains them.
 
-**Required remediation:** define a canonical envelope and lifecycle contract first; implement adapters around it rather than merging independent protocol implementations without reconciliation.
+**Required remediation:** define one versioned envelope and lifecycle contract first, including task/result identifiers, sender/recipient roles, event types, strict field types, idempotency scope, authentication, expiry, and error semantics. Keep direction-specific adapters, but validate them against shared contract fixtures.
 
 ### P0-C — PR #11 and #12 need explicit branch disposition
 
@@ -145,12 +145,14 @@ The default blueprint contains large architectural values, including a one-milli
 
 - PR #22: [runtime redirect hardening](https://github.com/Rusa-Ai/RusaAi/pull/22), head `bb41e03ab1621e0765d8d591f5bdb24d2e5d7647`.
 - Runtime CI run [47700956316](https://github.com/Rusa-Ai/RusaAi/actions/runs/47700956316): completed successfully; compile and local runtime unit-test steps passed.
-- PR #23: [A2A sender redirect hardening](https://github.com/Rusa-Ai/RusaAi/pull/23), head `77e47be452a22ad8a930919568b859fa54e42f57`.
+- PR #23: [queue A2A sender redirect hardening](https://github.com/Rusa-Ai/RusaAi/pull/23), head `77e47be452a22ad8a930919568b859fa54e42f57`.
 - Worker/A2A CI run [47700959635](https://github.com/Rusa-Ai/RusaAi/actions/runs/47700959635): completed successfully; compile, durable queue, worker, and A2A ingress/sender test steps passed.
-- Both PRs remain draft and unmerged; the changes are isolated on top of PR #17 and PR #20 respectively.
+- PR #24: [callback sender loopback and redirect hardening](https://github.com/Rusa-Ai/RusaAi/pull/24), head `7589dfebe78ca5a247ef36f7ee7e944099db0427`.
+- Callback CI run [47701129800](https://github.com/Rusa-Ai/RusaAi/actions/runs/47701129800): completed successfully; callback unit tests and compile steps passed.
+- All three remediation PRs remain draft and unmerged; #22 is stacked on #17, #23 on #20, and #24 on the callback branch shared by #11/#12.
 
 ## 9. Checkpoint
 
-- **Completed:** P0 repository inventory, PR dependency map, selected source inspection, CI metadata verification, audit report, and P0-A redirect hardening with passing CI on two isolated branches.
+- **Completed:** P0 repository inventory, PR dependency map, selected source inspection, CI metadata verification, audit report, and P0-A redirect/endpoint hardening with passing CI on three isolated branches.
 - **Strategy:** keep work on isolated feature branches and draft PRs; integrate in dependency order; no merge to `main`, deployment, training, or production configuration changes.
-- **Next action:** reconcile the #11/#12 A2A callback branch history, then define a canonical A2A task/result contract before integration. Keep autonomous code execution disabled until a sandbox and independent verifier exist.
+- **Next action:** reconcile the #11/#12 A2A callback branch history, then define shared A2A task/result schema fixtures and lifecycle contract before integration. Keep autonomous code execution disabled until a sandbox and independent verifier exist.

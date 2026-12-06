@@ -7,7 +7,7 @@ import sys
 import threading
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -141,6 +141,56 @@ class CallbackHttpTests(unittest.TestCase):
         self.assertEqual(result["task_id"], "task-001")
         self.assertEqual(len(result["callbacks"]), 1)
         self.assertIsNone(result["next_cursor"])
+
+
+    def test_sender_rejects_non_loopback_and_non_http_endpoints(self):
+        for endpoint in (
+            "https://127.0.0.1:8766",
+            "http://192.168.1.20:8766",
+            "http://example.com:8766",
+            "http://user:pass@127.0.0.1:8766",
+            "http://127.0.0.1:8766/path",
+        ):
+            with self.subTest(endpoint=endpoint), self.assertRaises(ValueError):
+                send_callback(endpoint, sample(), self.SECRET)
+
+    def test_sender_rejects_all_http_redirect_statuses(self):
+        class RedirectHandler(BaseHTTPRequestHandler):
+            target_hits = 0
+            redirect_status = 307
+
+            def do_POST(self):
+                self.send_response(type(self).redirect_status)
+                self.send_header(
+                    "Location",
+                    f"http://127.0.0.1:{self.server.server_port}/redirect-target",
+                )
+                self.end_headers()
+
+            def do_GET(self):
+                type(self).target_hits += 1
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{}')
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = f"http://127.0.0.1:{server.server_port}"
+            for status in (301, 302, 307, 308):
+                with self.subTest(status=status):
+                    RedirectHandler.redirect_status = status
+                    with self.assertRaisesRegex(RuntimeError, f"HTTP {status}"):
+                        send_callback(endpoint, sample(), self.SECRET)
+            self.assertEqual(RedirectHandler.target_hits, 0)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
     def test_poll_requires_authentication_and_supports_query(self):
         request = urllib.request.Request(self.endpoint + "/v1/tasks/task-001/callbacks?limit=1")

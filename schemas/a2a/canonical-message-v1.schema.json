@@ -35,7 +35,7 @@
     },
     "from": { "$ref": "#/$defs/agent" },
     "to": { "$ref": "#/$defs/agent" },
-    "created_at": { "type": "string", "format": "date-time" },
+    "created_at": { "type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$" },
     "sequence": { "type": "integer", "minimum": 0 },
     "correlation_id": { "type": "string", "format": "uuid" },
     "payload": { "type": "object" }

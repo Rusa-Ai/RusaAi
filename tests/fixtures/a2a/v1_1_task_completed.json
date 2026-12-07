@@ -1,0 +1,21 @@
+{
+  "protocol_version": "1.1",
+  "message_id": "c3d4e5f6-a7b8-4901-8234-56789abcdef0",
+  "task_id": "a1b2c3d4-e5f6-47a8-9012-3456789abcde",
+  "type": "task.completed",
+  "from": { "agent_id": "rusa-worker-01", "role": "rusa_worker" },
+  "to": { "agent_id": "rusa-gateway", "role": "a2a_gateway" },
+  "created_at": "2026-12-07T03:10:00Z",
+  "sequence": 2,
+  "correlation_id": "f0d2b4c8-91e6-4e1b-9e2a-8b2d5f6c7a10",
+  "payload": {
+    "result": { "summary": "Fixture execution complete; not a real repository change." },
+    "evidence": [
+      {
+        "kind": "test_log",
+        "uri": "https://example.invalid/evidence/test-log",
+        "description": "Placeholder URI for schema fixture only."
+      }
+    ]
+  }
+}

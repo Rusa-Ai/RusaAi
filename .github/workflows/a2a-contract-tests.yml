@@ -1,0 +1,35 @@
+name: RUSA-AI A2A Canonical Contract CI
+
+on:
+  pull_request:
+    paths:
+      - "schemas/a2a/canonical-message-v1.schema.json"
+      - "docs/integrations/A2A_CANONICAL_INTEROPERABILITY_V1.md"
+      - "tests/contracts/**"
+      - "tests/fixtures/a2a/**"
+      - ".github/workflows/a2a-contract-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "schemas/a2a/canonical-message-v1.schema.json"
+      - "tests/contracts/**"
+      - "tests/fixtures/a2a/**"
+      - ".github/workflows/a2a-contract-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  canonical-contract-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned schema validator
+        run: python -m pip install --disable-pip-version-check jsonschema==4.23.0
+      - name: Validate canonical schema and fixtures
+        run: python -m unittest discover -s tests/contracts -p "test_*.py" -v

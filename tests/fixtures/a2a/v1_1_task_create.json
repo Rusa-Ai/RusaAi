@@ -1,0 +1,23 @@
+{
+  "protocol_version": "1.1",
+  "message_id": "f0d2b4c8-91e6-4e1b-9e2a-8b2d5f6c7a10",
+  "task_id": "a1b2c3d4-e5f6-47a8-9012-3456789abcde",
+  "type": "task.create",
+  "from": { "agent_id": "chatgpt", "role": "chatgpt_app" },
+  "to": { "agent_id": "rusa-gateway", "role": "a2a_gateway" },
+  "created_at": "2026-12-07T03:00:00Z",
+  "sequence": 0,
+  "payload": {
+    "objective": "Implement a reviewed, isolated repository change",
+    "context": "Fixture only; no real task should be executed.",
+    "acceptance_criteria": ["Changes are isolated on a feature branch", "Tests are recorded with exact evidence"],
+    "repository": "Rusa-Ai/RusaAi",
+    "base_branch": "main",
+    "work_branch": "feature/a2a-contract-fixture",
+    "policy": {
+      "allowed_actions": ["read_repository", "create_feature_branch", "open_draft_pull_request"],
+      "prohibited_actions": ["merge", "deploy", "change_secret"],
+      "human_approval_required": ["merge", "deploy", "release", "secret_change", "permission_change", "destructive_action"]
+    }
+  }
+}

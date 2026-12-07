@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rusa-ai.github.io/schemas/a2a/canonical-message-v1.schema.json",
+  "title": "RUSA-AI Canonical A2A Message v1.1",
+  "description": "Proposed interoperable envelope for task commands and lifecycle events. Legacy v1.0 envelopes require explicit adapters.",
+  "type": "object",
+  "required": [
+    "protocol_version",
+    "message_id",
+    "task_id",
+    "type",
+    "from",
+    "to",
+    "created_at",
+    "sequence",
+    "payload"
+  ],
+  "properties": {
+    "protocol_version": { "const": "1.1" },
+    "message_id": { "type": "string", "format": "uuid" },
+    "task_id": { "type": "string", "format": "uuid" },
+    "type": {
+      "type": "string",
+      "enum": [
+        "task.create",
+        "task.cancel",
+        "task.accepted",
+        "task.progress",
+        "task.status",
+        "task.blocked",
+        "task.review",
+        "task.completed",
+        "task.failed"
+      ]
+    },
+    "from": { "$ref": "#/$defs/agent" },
+    "to": { "$ref": "#/$defs/agent" },
+    "created_at": { "type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$" },
+    "sequence": { "type": "integer", "minimum": 0 },
+    "correlation_id": { "type": "string", "format": "uuid" },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "task.create" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["objective", "acceptance_criteria", "repository", "base_branch", "work_branch", "policy"],
+            "properties": {
+              "objective": { "type": "string", "minLength": 1, "maxLength": 8000 },
+              "context": { "type": "string", "maxLength": 20000 },
+              "acceptance_criteria": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+              "base_branch": { "type": "string", "minLength": 1 },
+              "work_branch": { "type": "string", "pattern": "^(feature|fix|chore|docs)/[A-Za-z0-9._/-]+$" },
+              "policy": {
+                "type": "object",
+                "required": ["allowed_actions", "prohibited_actions", "human_approval_required"],
+                "properties": {
+                  "allowed_actions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "prohibited_actions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "human_approval_required": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["merge", "deploy", "release", "secret_change", "permission_change", "destructive_action"]
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.cancel" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "properties": { "reason": { "type": "string", "maxLength": 2000 } },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.accepted" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["queue_state"],
+            "properties": {
+              "queue_state": { "const": "QUEUED" },
+              "worker_id": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.progress" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["summary"],
+            "properties": {
+              "progress_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+              "summary": { "type": "string", "minLength": 1, "maxLength": 4000 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.status" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["queue_state"],
+            "properties": {
+              "queue_state": { "enum": ["QUEUED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"] },
+              "attempts": { "type": "integer", "minimum": 0 },
+              "last_error": { "type": "string", "maxLength": 2000 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.blocked" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["reason"],
+            "properties": {
+              "reason": { "type": "string", "minLength": 1, "maxLength": 4000 },
+              "approval_required": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.review" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["review_uri"],
+            "properties": {
+              "review_uri": { "type": "string", "format": "uri" },
+              "summary": { "type": "string", "maxLength": 4000 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.completed" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["result", "evidence"],
+            "properties": {
+              "result": { "type": "object" },
+              "evidence": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/evidence" }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "task.failed" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["error"],
+            "properties": {
+              "error": {
+                "type": "object",
+                "required": ["code", "message", "retryable"],
+                "properties": {
+                  "code": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                  "retryable": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "agent": {
+      "type": "object",
+      "required": ["agent_id", "role"],
+      "properties": {
+        "agent_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": {
+          "type": "string",
+          "enum": ["human", "chatgpt_app", "a2a_gateway", "github_copilot", "rusa_worker"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["kind", "uri"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["commit", "pull_request", "test_log", "build_log", "artifact", "review"]
+        },
+        "uri": { "type": "string", "format": "uri" },
+        "sha": { "type": "string", "pattern": "^[a-fA-F0-9]{7,64}$" },
+        "description": { "type": "string", "maxLength": 2000 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -207,3 +207,20 @@ These are not interchangeable wire contracts. Do not merge them into a single lo
 - **Still blocked:** no single canonical A2A task/result/callback contract; no integrated runtime across PR #17–#20; no live model-server acceptance; no verified Copilot-to-callback end-to-end handshake.
 - **Strategy:** prefer staged A2A review path #4 → #12 → #24; keep #11 as an unselected combined alternative; integrate local runtime chain in dependency order; do not merge, deploy, close PRs, or enable general autonomous execution.
 - **Next action:** create a contract-only A2A interoperability specification and fixture set on an isolated branch, then add schema/adapter tests. This should precede protocol integration work.
+
+
+## 13. Canonical A2A contract proposal and CI
+
+- PR #25: [canonical A2A interoperability contract v1.1](https://github.com/Rusa-Ai/RusaAi/pull/25), draft and unmerged.
+- Adds a proposed v1.1 schema, a migration/compatibility document, four positive message fixtures, eight schema tests, and a dedicated CI workflow.
+- Initial CI run [47740197088](https://github.com/Rusa-Ai/RusaAi/actions/runs/47740197088) exposed a real validation gap: the selected JSON Schema format checker accepted a timezone-less timestamp.
+- Corrective change added an explicit timezone-bearing timestamp pattern; rerun [47740254831](https://github.com/Rusa-Ai/RusaAi/actions/runs/47740254831) completed successfully.
+- Final CI evidence: schema meta-validation passed; all four positive fixtures and four negative cases passed (8 tests total).
+- This is a proposal only. No v1.0 adapter or runtime was changed, and no end-to-end task/event round trip is claimed.
+
+## 14. Updated checkpoint
+
+- **Completed:** P0 audit; PR lineage/contract divergence analysis; redirect hardening in PRs #22–#24 with successful CI; canonical A2A v1.1 proposal and schema/fixture CI in PR #25.
+- **Remaining:** independent design review; select one A2A PR route; implement explicit v1.0 adapters; integrate #17–#20 in dependency order; test persistent replay/sequence handling; verify live local model and Copilot handshake.
+- **Strategy:** keep all PRs open and isolated; no merge, close, deployment, training, secret, or permission changes.
+- **Next action:** obtain maintainer review of PR #25's protocol boundary and sequence semantics, then implement the legacy v1.0 adapters and cross-protocol round-trip tests only after the contract is accepted.

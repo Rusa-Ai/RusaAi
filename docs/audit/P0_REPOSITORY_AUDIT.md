@@ -38,12 +38,13 @@ Observed on `main`:
 
 ### Recommended integration order
 
-1. Reconcile #11/#12 branch/base intent; select one canonical callback integration path.
-2. Merge/rebase #17 and #18 independently after review and CI confirmation.
-3. Retarget #19 onto the integrated base containing #17 and #18; rerun full CI.
-4. Retarget #20 onto the integrated base containing #17–#19; rerun full CI.
-5. Integrate callback delivery only after defining a single canonical A2A envelope and task/result lifecycle.
-6. Treat #13's external ZIP as an unverified external artifact until it is reproducibly included, hashed, licensed, and tested from repository source.
+1. For a staged A2A route, review #4 first, then #12, then #24; #11 is the combined alternative and should not be merged in addition to #4/#12.
+2. Keep #11 and #12 open until a maintainer explicitly selects the staged or combined route; do not close either automatically.
+3. Merge/rebase #17 and #18 independently after review and CI confirmation.
+4. Retarget #19 onto the integrated base containing #17 and #18; rerun full CI.
+5. Retarget #20 onto the integrated base containing #17–#19; rerun full CI.
+6. Integrate callback delivery only after defining a single canonical A2A envelope and task/result lifecycle.
+7. Treat #13's external ZIP as an unverified external artifact until it is reproducibly included, hashed, licensed, and tested from repository source.
 
 Do not merge all open PRs in creation order. Their base branches encode dependencies and overlapping changes.
 
@@ -156,3 +157,53 @@ The default blueprint contains large architectural values, including a one-milli
 - **Completed:** P0 repository inventory, PR dependency map, selected source inspection, CI metadata verification, audit report, and P0-A redirect/endpoint hardening with passing CI on three isolated branches.
 - **Strategy:** keep work on isolated feature branches and draft PRs; integrate in dependency order; no merge to `main`, deployment, training, or production configuration changes.
 - **Next action:** reconcile the #11/#12 A2A callback branch history, then define shared A2A task/result schema fixtures and lifecycle contract before integration. Keep autonomous code execution disabled until a sandbox and independent verifier exist.
+
+
+## 10. A2A contract reconciliation
+
+### PR lineage
+
+The repository exposes two review paths over the same A2A adapter/callback commits:
+
+- PR #4 is the original Copilot GitHub Issue adapter branch.
+- PR #12 targets the PR #4 branch and contains the callback inbox child changes.
+- PR #11 targets `main` but points to the exact same head SHA as #12, so its diff is the combined adapter + callback path.
+- PR #24 adds callback-sender endpoint hardening on top of the callback branch.
+
+**Recommended review route:** #4 → #12 → #24. PR #11 is an alternative combined review path, not an additional feature to merge after the staged path. Leave the alternative open until the maintainer chooses; no PR was closed or merged during this audit.
+
+### Two protocol envelopes currently exist
+
+The callback channel uses a callback event envelope with:
+- `protocol_version`, `message_id`, `task_id`, event `type`, `from`, `to`, and `created_at`.
+- Event names `task.accepted`, `task.progress`, `task.completed`, and `task.failed`.
+- Optional `result` and `evidence`.
+
+The local queue bridge uses a task command envelope with:
+- `task_id`, `message_id`, `type`, `from`, `to`, `created_at`, `task`, and `policy`.
+- Command/lifecycle names including `task.create`, `task.status`, `task.result`, `task.blocked`, `task.review`, and `task.cancel`.
+
+These are not interchangeable wire contracts. Do not merge them into a single loose schema. Define a versioned canonical task identity/lifecycle model and explicit adapters between task-command and callback-event envelopes. Specify allowed transitions, terminal states, duplicate semantics, timestamps, evidence shape, correlation IDs, and error responses.
+
+### Contract validation gaps to close before end-to-end integration
+
+- The callback JSON Schema permits additional properties inside `from` and `to`, while the top-level envelope forbids them.
+- Callback `evidence` is only typed as an array in the schema; item structure and evidence provenance are not constrained there.
+- The Copilot adapter's Python validation checks required fields and basic types, but does not enforce every schema constraint such as UUID formats and date-time formatting.
+- Callback and task-queue envelopes both use protocol version `1.0`, but their event/type vocabularies and validation rules differ. A version label alone does not make them compatible.
+
+**Required gate:** add schema-driven contract tests and round-trip fixtures that prove (1) task.create accepted into queue, (2) status/progress callback emitted, (3) terminal result callback persisted, and (4) duplicate/replay/conflict behavior remains deterministic.
+
+## 11. Callback sender hardening evidence
+
+- PR #24: [callback sender endpoint hardening](https://github.com/Rusa-Ai/RusaAi/pull/24), head `7589dfebe78ca5a247ef36f7ee7e944099db0427`.
+- The sender now accepts only plain HTTP loopback base URLs, rejects credentials/query/fragment/path and remote/LAN hosts, and refuses redirects.
+- Callback CI run [47701129800](https://github.com/Rusa-Ai/RusaAi/actions/runs/47701129800): completed successfully; callback unit tests and Python compile steps passed, including endpoint-policy and 301/302/307/308 redirect tests.
+- PR #24 remains draft and unmerged.
+
+## 12. Updated checkpoint
+
+- **Completed:** repository/PR inventory, dependency map, source inspection, CI metadata review, redirect hardening PRs #22–#24 with passing CI, and A2A branch/contract reconciliation analysis.
+- **Still blocked:** no single canonical A2A task/result/callback contract; no integrated runtime across PR #17–#20; no live model-server acceptance; no verified Copilot-to-callback end-to-end handshake.
+- **Strategy:** prefer staged A2A review path #4 → #12 → #24; keep #11 as an unselected combined alternative; integrate local runtime chain in dependency order; do not merge, deploy, close PRs, or enable general autonomous execution.
+- **Next action:** create a contract-only A2A interoperability specification and fixture set on an isolated branch, then add schema/adapter tests. This should precede protocol integration work.
